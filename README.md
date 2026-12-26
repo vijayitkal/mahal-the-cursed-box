@@ -1,1 +1,0 @@
-# mahal-the-cursed-box
