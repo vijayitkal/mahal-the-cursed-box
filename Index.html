@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MAHAL: THE CURSED BOX — Prototype 0.1</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080909;font-family:system-ui,Arial,sans-serif;color:#f4eee5}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:rgba(8,10,10,.76);border:1px solid rgba(205,185,150,.25);border-radius:12px;padding:10px 13px;backdrop-filter:blur(5px);text-shadow:0 1px 3px #000}
+#brand{position:absolute;left:14px;top:12px;font-weight:900;letter-spacing:2px;font-size:14px}
+#mission{position:absolute;left:14px;top:54px;max-width:min(330px,70vw);font-size:13px;line-height:1.45}
+#stats{position:absolute;right:14px;top:12px;text-align:right;font-size:12px;line-height:1.6}
+#message{position:absolute;left:50%;top:18%;transform:translateX(-50%);max-width:85vw;text-align:center;font-weight:700;font-size:clamp(16px,3vw,24px);color:#f5d7b1}
+#crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:20px;color:#e9dfc8}
+#help{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);text-align:center;font-size:12px;max-width:90vw}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#070909bb,#070909ee),radial-gradient(ellipse at center,#4a3025,#070909 70%);z-index:5;padding:20px}
+#start .card{max-width:560px;text-align:center;padding:26px;border:1px solid #80694c;background:#101312ed;border-radius:18px;box-shadow:0 20px 80px #000}
+h1{margin:0 0 8px;letter-spacing:3px;font-size:clamp(28px,6vw,48px)}.sub{color:#c6b59c;line-height:1.5}
+button{border:0;border-radius:10px;background:#a77b48;color:#140f0b;font-weight:900;padding:13px 20px;font-size:15px;cursor:pointer;margin:6px}
+#touch{position:fixed;inset:auto 0 18px 0;display:none;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:none}
+.pad{pointer-events:auto;display:grid;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px;gap:4px;opacity:.82}
+.pad button,.actions button{padding:0;margin:0;background:#1b211fd9;color:#f5ead8;border:1px solid #a99a7c88;border-radius:12px;font-size:13px;touch-action:none}
+.pad .up{grid-column:2}.pad .left{grid-column:1;grid-row:2}.pad .down{grid-column:2;grid-row:2}.pad .right{grid-column:3;grid-row:2}
+.actions{pointer-events:auto;display:flex;flex-direction:column;gap:7px}.actions button{padding:12px 10px;min-width:88px}
+#toast{position:fixed;bottom:105px;left:50%;transform:translateX(-50%);background:#171a18ed;border:1px solid #8b795d;border-radius:12px;padding:10px 14px;display:none;z-index:4;text-align:center;max-width:90vw}
+@media (pointer:coarse){#touch{display:flex}#help{bottom:190px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="brand" class="panel">MAHAL <span style="color:#c69a65">/ THE CURSED BOX</span></div>
+ <div id="mission" class="panel">MISSION: Find the three relic keys, then unlock the Mystery Box room.</div>
+ <div id="stats" class="panel">KEYS: <span id="keys">0 / 3</span><br>INVISIBILITY: <span id="charges">3</span><br>SILENCE: <span id="silence">READY</span></div>
+ <div id="message"></div><div id="crosshair">+</div>
+ <div id="help" class="panel">WASD / Arrow keys: move · Mouse: look · E: interact · Shift: sprint · Q: invisibility</div>
+</div>
+<div id="toast"></div>
+<div id="touch">
+ <div class="pad">
+  <button class="up" data-move="forward">▲</button><button class="left" data-move="left">◀</button><button class="down" data-move="back">▼</button><button class="right" data-move="right">▶</button>
+ </div>
+ <div class="actions"><button id="interactBtn">INTERACT</button><button id="hideBtn">INVISIBLE</button><button id="sprintBtn">SPRINT</button></div>
+</div>
+<div id="start">
+ <div class="card">
+  <h1>MAHAL</h1><div style="letter-spacing:4px;color:#c69a65;font-weight:800">THE CURSED BOX</div>
+  <p class="sub">A haunted palace. Three relic keys. One cursed mystery box.<br>Find the keys, avoid the Bhootni, and get out alive.</p>
+  <p class="sub" style="font-size:13px">Prototype 0.1 · Single-player 3D browser build<br>Desktop and mobile controls supported. Multiplayer is planned for a later build.</p>
+  <button id="startBtn">ENTER THE PALACE</button>
+ </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const mount=document.getElementById('game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x090d0d);scene.fog=new THREE.FogExp2(0x090d0d,.035);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,100);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9aa5a1,0x17100c,1.05));
+const moon=new THREE.DirectionalLight(0x9bb2b8,1.0);moon.position.set(-8,14,5);moon.castShadow=true;scene.add(moon);
+const warm=new THREE.PointLight(0xb87942,2.1,18);warm.position.set(0,3,0);scene.add(warm);
+const mats={wall:new THREE.MeshStandardMaterial({color:0x45443d,roughness:1}),floor:new THREE.MeshStandardMaterial({color:0x292722,roughness:1}),dark:new THREE.MeshStandardMaterial({color:0x151614,roughness:1}),wood:new THREE.MeshStandardMaterial({color:0x38251b,roughness:.9}),gold:new THREE.MeshStandardMaterial({color:0x9a713b,metalness:.55,roughness:.5}),glass:new THREE.MeshStandardMaterial({color:0x718080,metalness:.7,roughness:.18}),cloth:new THREE.MeshStandardMaterial({color:0xd9d4c6,roughness:1}),red:new THREE.MeshStandardMaterial({color:0x4d1013,roughness:.9})};
+function box(x,y,z,sx,sy,sz,mat,cast=true){let m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;scene.add(m);return m}
+const floor=box(0,-.25,0,32,.5,32,mats.floor,false);
+function wall(x,z,sx,sz,h=5){return box(x,h/2,z,sx,h,sz,mats.wall)}
+// Palace outer shell and inner partitions; door gaps deliberately left open.
+wall(0,-16,32,1);wall(-16,0,1,32);wall(16,0,1,32);wall(0,16,32,1);
+wall(-7,-9,1,14);wall(7,-9,1,14);wall(0,-2,14,1);wall(-7,7,1,10);wall(7,7,1,10);wall(0,12,14,1);
+// Pillars, cracked-looking dark trim, windows and broken mirror panels.
+for(let x of [-13,-9,-5,0,5,9,13])for(let z of [-13,-5,3,11]){if(Math.abs(x)===13||Math.abs(z)===13)continue;box(x,2.2,z,.45,4.4,.45,mats.dark)}
+for(let x of [-12,-4,4,12]){box(x,2.5,-15.43,2.2,2.7,.12,mats.dark);box(x,2.5,-15.34,1.8,2.3,.08,mats.glass)}
+// Rubble, old furniture and cobweb-like lines
+for(let i=0;i<42;i++){let x=(Math.random()-.5)*29,z=(Math.random()-.5)*29;if(Math.abs(x)<2&&Math.abs(z)<2)continue;let r=box(x,.12,z,.2+Math.random()*.55,.18,.2+Math.random()*.5,i%3?mats.dark:mats.wood);r.rotation.y=Math.random()*3}
+for(let z of [-11,-4,4,10]){box(-12,1.1,z,1.8,2.2,.8,mats.wood);box(12,1.1,z,1.8,2.2,.8,mats.wood)}
+// chandelier
+let chain=box(0,4.5,0,.08,1.3,.08,mats.gold);let ch=box(0,3.8,0,2.4,.18,2.4,mats.gold);for(let x of [-.9,.9])for(let z of [-.9,.9]){let l=new THREE.PointLight(0x9d6134,.45,7);l.position.set(x,3.5,z);scene.add(l)}
+// player
+const player=new THREE.Object3D();player.position.set(0,0,13);scene.add(player);camera.position.set(0,1.65,0);player.add(camera);
+let yaw=0,pitch=0;let started=false,keys=0,charges=3,silentUntil=0,invisibleUntil=0,gameOver=false,won=false;
+const keyObjects=[];const keyPositions=[new THREE.Vector3(-11,0,-10),new THREE.Vector3(11,0,-8),new THREE.Vector3(0,0,8)];
+function makeKey(pos,index){let g=new THREE.Group();let ring=new THREE.Mesh(new THREE.TorusGeometry(.24,.07,8,18),mats.gold);ring.rotation.x=Math.PI/2;g.add(ring);let stem=box(0,0,0,.09,.55,.09,mats.gold);stem.position.y=-.35;g.add(stem);g.position.copy(pos);g.position.y=1;scene.add(g);keyObjects.push({g,index,taken:false});}
+keyPositions.forEach(makeKey);
+const chest=box(0,.55,-13.2,1.7,1.1,1.1,mats.wood);let lid=box(0,1.2,-13.2,1.75,.25,1.15,mats.gold);const chestGlow=new THREE.PointLight(0xd28a35,0,6);chestGlow.position.set(0,1.7,-13);scene.add(chestGlow);
+// Ghost - stylized but scary silhouette with long hair and glowing eyes
+const ghost=new THREE.Group();scene.add(ghost);ghost.position.set(0,0,-5);
+const body=new THREE.Mesh(new THREE.ConeGeometry(.8,2.6,12),mats.cloth);body.position.y=1.45;body.rotation.x=Math.PI;ghost.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.48,16,12),new THREE.MeshStandardMaterial({color:0xbdb6a7,roughness:1}));head.position.y=2.55;ghost.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.54,14,10),mats.dark);hair.scale.set(1,1.25,.9);hair.position.set(0,2.72,-.12);ghost.add(hair);
+for(let x of [-.18,.18]){let eye=new THREE.Mesh(new THREE.SphereGeometry(.075,8,8),new THREE.MeshBasicMaterial({color:0xff1b12}));eye.position.set(x,2.58,.43);ghost.add(eye)}
+for(let i=0;i<7;i++){let strand=box((i-3)*.13,1.8,-.48,.07,1.9,.07,mats.dark);ghost.add(strand)}
+const ghostLight=new THREE.PointLight(0x8b1111,1.2,5);ghostLight.position.y=2.3;ghost.add(ghostLight);
+let ghostTarget=new THREE.Vector3(0,0,11),ghostState='patrol',lastSpook=0;
+const patrol=[new THREE.Vector3(-11,0,-11),new THREE.Vector3(11,0,-11),new THREE.Vector3(11,0,9),new THREE.Vector3(-11,0,9)];
+let patrolIndex=0;
+const msg=document.getElementById('message'),toast=document.getElementById('toast');
+function say(t,ms=2400){msg.textContent=t;clearTimeout(say.timer);say.timer=setTimeout(()=>msg.textContent='',ms)}
+function pop(t){toast.textContent=t;toast.style.display='block';clearTimeout(pop.timer);pop.timer=setTimeout(()=>toast.style.display='none',2400)}
+function updateHud(){document.getElementById('keys').textContent=keys+' / 3';document.getElementById('charges').textContent=charges;document.getElementById('silence').textContent=performance.now()<silentUntil?'ACTIVE':'READY'}
+function distXZ(a,b){return Math.hypot(a.x-b.x,a.z-b.z)}
+function nearObject(pos,r=2){return distXZ(player.position,pos)<r}
+function interact(){if(!started||gameOver||won)return;let nearest=null,nd=2.5;for(const k of keyObjects){if(!k.taken){let d=distXZ(player.position,k.g.position);if(d<nd){nd=d;nearest=k}}}
+if(nearest){nearest.taken=true;scene.remove(nearest.g);keys++;updateHud();say(['A rusty key… nice.','Another key. Something is watching.','Last key. Find the box!'][keys-1]);return}
+if(nearObject(new THREE.Vector3(0,0,-13.2),3)){if(keys===3){won=true;lid.rotation.x=-1.1;lid.position.y=1.55;say('MYSTERY BOX UNLOCKED! YOU SURVIVED… FOR NOW.',6000);pop('LEVEL 1 COMPLETE');}else pop('Locked. You need all 3 relic keys.');return}
+pop('Nothing to interact with here. Look for a glowing key or the Mystery Box.')}
+const held={};addEventListener('keydown',e=>{held[e.code]=true;if(e.code==='KeyE')interact();if(e.code==='KeyQ')invisible();if(e.code==='ShiftLeft'||e.code==='ShiftRight')held.sprint=true});
+addEventListener('keyup',e=>{held[e.code]=false;if(e.code==='ShiftLeft'||e.code==='ShiftRight')held.sprint=false});
+function invisible(){if(!started||charges<=0||gameOver||won)return;charges--;invisibleUntil=performance.now()+10000;silentUntil=performance.now()+10000;player.userData.invisible=true;updateHud();pop('INVISIBLE + SILENT for 10 seconds!');}
+document.getElementById('hideBtn').onclick=invisible;document.getElementById('interactBtn').onclick=interact;document.getElementById('sprintBtn').ontouchstart=e=>{e.preventDefault();held.sprint=true};document.getElementById('sprintBtn').ontouchend=()=>held.sprint=false;
+document.querySelectorAll('[data-move]').forEach(b=>{let k=b.dataset.move,code={forward:'KeyW',back:'KeyS',left:'KeyA',right:'KeyD'}[k];b.addEventListener('touchstart',e=>{e.preventDefault();held[code]=true},{passive:false});b.addEventListener('touchend',()=>held[code]=false);b.addEventListener('touchcancel',()=>held[code]=false)});
+let dragging=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('click',()=>{if(started&&matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock?.()});
+document.addEventListener('pointerlockchange',()=>{dragging=document.pointerLockElement===renderer.domElement});
+document.addEventListener('mousemove',e=>{if(dragging){yaw-=e.movementX*.0022;pitch-=e.movementY*.0018;pitch=Math.max(-1.15,Math.min(1.15,pitch));camera.rotation.set(pitch,yaw,0,'YXZ')}});
+renderer.domElement.addEventListener('touchstart',e=>{if(e.touches.length===1){lastX=e.touches[0].clientX;lastY=e.touches[0].clientY}},{passive:true});
+renderer.domElement.addEventListener('touchmove',e=>{if(e.touches.length===1){let t=e.touches[0],dx=t.clientX-lastX,dy=t.clientY-lastY;lastX=t.clientX;lastY=t.clientY;yaw-=dx*.006;pitch=Math.max(-1.15,Math.min(1.15,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}},{passive:true});
+document.getElementById('startBtn').onclick=()=>{started=true;document.getElementById('start').style.display='none';say('Find 3 relic keys. Do not let her hear you.',3500);renderer.domElement.requestPointerLock?.()};
+function blocked(pos){return Math.abs(pos.x)>14.6||Math.abs(pos.z)>14.6||(Math.abs(pos.x+7)<.8&&pos.z<-2)||(Math.abs(pos.x-7)<.8&&pos.z<-2)||(Math.abs(pos.z+2)<.8&&Math.abs(pos.x)<7)||(Math.abs(pos.x+7)<.8&&pos.z>2&&pos.z<12)||(Math.abs(pos.x-7)<.8&&pos.z>2&&pos.z<12)||(Math.abs(pos.z-12)<.8&&Math.abs(pos.x)<7)}
+const clock=new THREE.Clock();
+function tick(){requestAnimationFrame(tick);let dt=Math.min(clock.getDelta(),.04),now=performance.now();
+if(started&&!gameOver&&!won){
+ let f=(held.KeyW||held.ArrowUp?1:0)-(held.KeyS||held.ArrowDown?1:0),s=(held.KeyD||held.ArrowRight?1:0)-(held.KeyA||held.ArrowLeft?1:0);
+ let speed=held.sprint?5.3:3.15;if(f||s){let v=new THREE.Vector3(s,0,-f).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);let next=player.position.clone().addScaledVector(v,speed*dt);if(!blocked(new THREE.Vector3(next.x,0,next.z)))player.position.copy(next)}
+ if(now<invisibleUntil){player.userData.invisible=true;ghost.visible=true}else player.userData.invisible=false;
+ let d=distXZ(player.position,ghost.position),canHear=now>silentUntil;
+ if(d<9&&canHear){ghostState='chase';ghostTarget.copy(player.position)}else if(ghostState==='chase'&&d>13){ghostState='patrol';say('She lost you… for now.',1600)}
+ if(ghostState==='patrol'&&distXZ(ghost.position,patrol[patrolIndex])<1.1)patrolIndex=(patrolIndex+1)%patrol.length;
+ ghostTarget=ghostState==='patrol'?patrol[patrolIndex]:player.position;
+ let dir=ghostTarget.clone().sub(ghost.position);dir.y=0;if(dir.length()>.1){dir.normalize();ghost.position.addScaledVector(dir,(ghostState==='chase'?3.35:1.35)*dt);ghost.rotation.y=Math.atan2(dir.x,dir.z)}
+ ghost.position.y=Math.sin(now*.003)*.12;
+ if(d<1.25&&now>invisibleUntil){gameOver=true;say('PAKAD LIYA! “AREY RUK ZARA…!”',5000);setTimeout(()=>{if(confirm('The Bhootni caught you! Restart the palace?'))location.reload()},900)}
+ for(const k of keyObjects)if(!k.taken){k.g.rotation.y+=dt*1.4;k.g.position.y=1+Math.sin(now*.003+k.index)*.12}
+ chestGlow.intensity=keys===3?2.5:.2;
+ if(now>invisibleUntil&&player.userData.invisible){player.userData.invisible=false;pop('You are visible again!');}
+ updateHud();
+}
+renderer.render(scene,camera)}
+tick();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
